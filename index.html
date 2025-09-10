@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>STOP - Juego</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 980px; margin: 20px auto; padding: 10px; }
+    h1 { text-align:center; }
+    table { width:100%; border-collapse: collapse; margin-top:10px; }
+    th, td { border:1px solid #ccc; padding:8px; text-align:center; }
+    input[type="text"] { width:100%; box-sizing:border-box; }
+    .controls { display:flex; gap:10px; align-items:center; margin-bottom:10px; }
+    .player-pill { background:#eef; padding:6px 10px; border-radius:12px; display:inline-block; margin:4px;}
+    .btn { padding:8px 12px; border:none; background:#0a84ff; color:white; border-radius:6px; cursor:pointer;}
+    .btn.secondary { background:#6c757d; }
+  </style>
+</head>
+<body>
+  <h1>STOP ✍️ (Versión personalizada)</h1>
+
+  <div id="setup">
+    <div>
+      <label>Jugadores (separa por comas):</label><br>
+      <input id="playersInput" placeholder="Ej: Reyson, Jeison, Daniel" />
+    </div>
+    <div style="margin-top:8px;">
+      <label>Rondas:</label>
+      <input id="roundsInput" type="number" value="3" min="1" style="width:60px"/>
+    </div>
+    <div style="margin-top:8px;">
+      <button class="btn" id="startBtn">Iniciar Juego</button>
+    </div>
+  </div>
+
+  <div id="gameArea" class="hidden">
+    <div class="controls">
+      <div><strong>Ronda:</strong> <span id="roundLabel">0</span></div>
+      <div style="margin-left:20px;">
+        <label>Letra elegida: </label>
+        <input id="letterInput" placeholder="Ej: A" maxlength="1" style="width:50px; text-transform:uppercase;"/>
+      </div>
+      <div style="margin-left:auto">
+        <button class="btn secondary" id="nextRoundBtn">Siguiente ronda</button>
+      </div>
+    </div>
+
+    <div id="playersList"></div>
+
+    <div id="forms"></div>
+
+    <div style="margin-top:10px;">
+      <button class="btn" id="scoreBtn">Calcular puntuación</button>
+    </div>
+
+    <div id="results"></div>
+  </div>
+
+  <script>
+    const CATEGORIES = ["Nombre","Apellido","País","Color","Fruta","Animal","Cosa"];
+    let players = [];
+    let rounds = 1;
+    let currentRound = 0;
+
+    const startBtn = document.getElementById('startBtn');
+    const playersInput = document.getElementById('playersInput');
+    const roundsInput = document.getElementById('roundsInput');
+    const gameArea = document.getElementById('gameArea');
+    const roundLabel = document.getElementById('roundLabel');
+    const playersList = document.getElementById('playersList');
+    const forms = document.getElementById('forms');
+    const results = document.getElementById('results');
+    const nextRoundBtn = document.getElementById('nextRoundBtn');
+    const scoreBtn = document.getElementById('scoreBtn');
+    const letterInput = document.getElementById('letterInput');
+
+    startBtn.addEventListener('click', ()=>{
+      const raw = playersInput.value.trim();
+      if(!raw) return alert("Añade al menos un jugador.");
+      players = raw.split(",").map(s=>s.trim()).filter(s=>s);
+      rounds = Math.max(1, parseInt(roundsInput.value) || 1);
+      initGame();
+    });
+
+    function initGame() {
+      document.getElementById('setup').classList.add('hidden');
+      gameArea.classList.remove('hidden');
+      playersList.innerHTML = players.map(p=>`<span class="player-pill">${p}</span>`).join(' ');
+      currentRound = 0;
+      nextRound();
+    }
+
+    function renderForms() {
+      forms.innerHTML = '';
+      const table = document.createElement('table');
+      const trh = document.createElement('tr');
+      trh.appendChild(document.createElement('th'));
+      CATEGORIES.forEach(c=>{ const th = document.createElement('th'); th.textContent = c; trh.appendChild(th); });
+      table.appendChild(trh);
+
+      players.forEach(p=>{
+        const tr = document.createElement('tr');
+        const tdName = document.createElement('td');
+        tdName.textContent = p;
+        tr.appendChild(tdName);
+        CATEGORIES.forEach(cat=>{
+          const td = document.createElement('td');
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.dataset.player = p;
+          inp.dataset.cat = cat;
+          td.appendChild(inp);
+          tr.appendChild(td);
+        });
+        table.appendChild(tr);
+      });
+      forms.appendChild(table);
+    }
+
+    function nextRound() {
+      if(currentRound >= rounds){
+        alert("Se acabaron las rondas. Calcula puntuación final.");
+        return;
+      }
+      currentRound++;
+      roundLabel.textContent = `${currentRound} / ${rounds}`;
+      renderForms();
+    }
+
+    nextRoundBtn.addEventListener('click', ()=> {
+      nextRound();
+    });
+
+    scoreBtn.addEventListener('click', ()=> {
+      const inputs = forms.querySelectorAll('input[type=text]');
+      const map = {};
+      players.forEach(p => map[p] = {});
+      inputs.forEach(inp=>{
+        const p = inp.dataset.player;
+        const c = inp.dataset.cat;
+        let val = (inp.value || "").trim();
+        map[p][c] = val;
+      });
+
+      const scoresThisRound = {};
+      players.forEach(p=> scoresThisRound[p]=0);
+
+      let html = `<h3>Resultados Ronda ${currentRound}</h3>`;
+      html += `<table><tr><th>Jugador</th>`;
+      CATEGORIES.forEach(c=> html += `<th>${c}</th>`);
+      html += `<th>Puntos</th></tr>`;
+
+      players.forEach(p=>{
+        html += `<tr><td>${p}</td>`;
+        CATEGORIES.forEach(cat=>{
+          const val = map[p][cat] || "";
+          if(val===""){ html += `<td>-</td>`; return; }
+          const id = `${p}_${cat}`;
+          html += `<td>${val}<br>
+            <label><input type="radio" name="${id}" value="100">Única (100)</label><br>
+            <label><input type="radio" name="${id}" value="50">Repetida (50)</label>
+          </td>`;
+        });
+        html += `<td id="pts_${p}">0</td></tr>`;
+      });
+      html += `</table><br><button class="btn" onclick="finalizarPuntuacion()">Finalizar puntuación</button>`;
+      results.innerHTML = html;
+
+      window.tempMap = map;
+      window.scoresThisRound = scoresThisRound;
+    });
+
+    function finalizarPuntuacion(){
+      players.forEach(p=>{
+        let pts = 0;
+        CATEGORIES.forEach(cat=>{
+          const id = `${p}_${cat}`;
+          const radios = document.getElementsByName(id);
+          radios.forEach(r=>{
+            if(r.checked){
+              pts += parseInt(r.value);
+            }
+          });
+        });
+        scoresThisRound[p] = pts;
+        document.getElementById(`pts_${p}`).textContent = pts;
+      });
+
+      if(!window.totalScores) window.totalScores = {};
+      players.forEach(p => { window.totalScores[p] = (window.totalScores[p]||0) + scoresThisRound[p]; });
+
+      let totHtml = `<h4>Puntuación acumulada</h4><table><tr><th>Jugador</th><th>Total</th></tr>`;
+      players.forEach(p => totHtml += `<tr><td>${p}</td><td>${window.totalScores[p]}</td></tr>`);
+      totHtml += `</table>`;
+      results.innerHTML += totHtml;
+    }
+  </script>
+</body>
+</html>
